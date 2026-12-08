@@ -10,10 +10,9 @@
    - name: Install required system packages
      apt:
         pkg:
-          - apt-transport-https
           - ca-certificates
           - curl
-          - software-properties-common
+          - gnupg
           - python3-pip
           - virtualenv
           - python3-setuptools
@@ -22,16 +21,33 @@
         state: latest
      become: true
 
-   - name: Add Docker GPG apt Key
-     apt_key:
-      url: https://download.docker.com/linux/ubuntu/gpg
-      state: present
-     become: true
+   # The host runs Debian, so use Docker's Debian repo for the host's release.
+   # apt-key is gone in Debian 13 (apt 3.0): keep the key in its own keyring.
+   - name: Create apt keyrings directory
+     file:
+      path: /etc/apt/keyrings
+      state: directory
+      mode: "0755"
+
+   - name: Install Docker repository signing key
+     ansible.builtin.shell:
+      cmd: >-
+        curl -fsSL https://download.docker.com/linux/debian/gpg
+        | gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+      creates: /etc/apt/keyrings/docker.gpg
+
+   - name: Remove old Ubuntu Docker repository
+     file:
+      path: /etc/apt/sources.list.d/download_docker_com_linux_ubuntu.list
+      state: absent
 
    - name: Add Docker Repository
      apt_repository:
-      repo: deb https://download.docker.com/linux/ubuntu focal stable
+      repo: >-
+        deb [arch=amd64 signed-by=/etc/apt/keyrings/docker.gpg]
+        https://download.docker.com/linux/debian {{ ansible_distribution_release }} stable
       state: present
+      filename: docker
      become: true
 
    - name: Update apt and install docker-ce
